@@ -1081,12 +1081,11 @@ defmodule Lynx.Translation do
         # The gen_server callbacks that `use GenServer` injects, which its
         # source holds, are left out: the model gives modules that do not
         # define them OTP's defaults.
-        source = {:file, GenServer.module_info(:compile)[:source]}
         callbacks = MapSet.new(:gen_server.behaviour_info(:callbacks))
 
         injected =
           for {key, {_, fun}} <- definitions,
-              key in callbacks and source in :cerl.get_ann(fun),
+              key in callbacks and in_gen_server_source?(fun),
               into: MapSet.new(),
               do: key
 
@@ -1104,6 +1103,18 @@ defmodule Lynx.Translation do
           file: file
         }
     end
+  end
+
+  # Matched by the end of its path: Elixir compiled with the deterministic
+  # option, as Nix builds it, lists no source in GenServer.module_info(:compile).
+  defp in_gen_server_source?(fun) do
+    Enum.any?(:cerl.get_ann(fun), fn
+      {:file, file} ->
+        String.ends_with?(IO.chardata_to_string(file), "lib/elixir/lib/gen_server.ex")
+
+      _ ->
+        false
+    end)
   end
 
   defp exported?(%{exports: exports}, function, arity),

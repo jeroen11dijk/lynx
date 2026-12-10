@@ -2067,14 +2067,15 @@ defmodule Lynx.TranslationTest do
         start(X) -> 'Elixir.GenServer':start_link(server, X).
         """)
 
-      # Elixir places injected callbacks in GenServer's source.
+      # Elixir places injected callbacks in GenServer's source, wherever
+      # Elixir was built, such as Nix's build directory.
       server =
         cerl("""
         -module(server).
         -export([init/1, handle_call/3, handle_info/2]).
         init(X) -> {ok, X}.
         handle_info(_, S) -> {noreply, S}.
-        -file("#{GenServer.module_info(:compile)[:source]}", 1).
+        -file("/build/source/lib/elixir/lib/gen_server.ex", 1).
         handle_call(_, _, S) -> {reply, ok, S}.
         """)
 
