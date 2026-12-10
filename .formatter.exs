@@ -6,6 +6,7 @@ locals_without_parens = [
   termination_suffix: 2,
   termination_suffix: 3,
   dynamic: 1,
+  app_env: 2,
   cutoff: 1,
   cutoff_impls: 1,
   cutoff_impls: 2,
