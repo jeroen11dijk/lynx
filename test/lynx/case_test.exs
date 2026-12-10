@@ -87,6 +87,82 @@ defmodule Lynx.CaseTest do
     assert output =~ "Enumerable.File.Stream.reduce/3"
   end
 
+  test "app_env declares the application environment code reads, holding exactly its keys" do
+    defmodule AppEnv do
+      use ExUnit.Case, register: false
+      use Lynx.Case
+
+      def zone(key), do: Application.fetch_env(:lynx, key)
+      def other(key), do: Application.get_env(:other, key, :default)
+
+      laws "declared" do
+        app_env(:lynx, zone: "Europe/Amsterdam", years: {2000, 2100})
+        cutoff &IO.warn_once/3
+        cutoff &Kernel.inspect/1
+
+        law reads_declared(key),
+          requires: key == :zone,
+          ensures: zone(key) == {:ok, "Europe/Amsterdam"},
+          proof: ~LEAN"""
+          have actual : key = .atom "zone" := by
+            simpa [«reads_declared:requires/1», Erlang.erlang.«==/2»] using requires
+          subst key
+          simp [«reads_declared:ensures/1», «zone/1», Elixir.Application.«fetch_env/2»,
+            Elixir.Application.«maybe_warn_on_app_env_key/2», Erlang.application.«get_env/2»,
+            Erlang.application_controller.«get_env/2», Erlang.erlang.«==/2»]
+          """
+
+        law others_are_unset(key),
+          requires: is_atom(key) and key != :zone and key != :years,
+          ensures: zone(key) == :error,
+          proof: ~LEAN"""
+          cases key <;> simp [«others_are_unset:requires/1», Erlang.erlang.«is_atom/1»] at requires
+          rename_i name
+          simp [Erlang.erlang.«/=/2»] at requires
+          simp [«others_are_unset:ensures/1», «zone/1», Elixir.Application.«fetch_env/2»,
+            Elixir.Application.«maybe_warn_on_app_env_key/2», Erlang.application.«get_env/2»,
+            Erlang.application_controller.«get_env/2», Erlang.erlang.«==/2», requires]
+          """
+      end
+
+      laws "undeclared" do
+        app_env(:lynx, zone: "Europe/Amsterdam")
+        cutoff &IO.warn_once/3
+        cutoff &Kernel.inspect/1
+
+        law cannot_read_undeclared(key),
+          requires: key == :zone,
+          ensures: other(key) == :default,
+          proof: ~LEAN"""
+          have actual : key = .atom "zone" := by
+            simpa [«cannot_read_undeclared:requires/1», Erlang.erlang.«==/2»] using requires
+          subst key
+          simp [«cannot_read_undeclared:ensures/1», «other/1», Elixir.Application.«get_env/3»,
+            Elixir.Application.«maybe_warn_on_app_env_key/2», Erlang.application.«get_env/3»,
+            Erlang.application_controller.«get_env/3»,
+            Erlang.application_controller.«undeclared_env/1»]
+          """
+      end
+
+      laws "none" do
+        cutoff &IO.warn_once/3
+        cutoff &Kernel.inspect/1
+        law not_modeled(key), requires: key == :zone, ensures: zone(key) == :error
+      end
+    end
+
+    output =
+      capture_io(fn ->
+        send(self(), {:app_env_results, ExUnit.run([AppEnv])})
+      end)
+
+    assert_receive {:app_env_results, results}
+    assert results == %{failures: 2, skipped: 0, total: 3, excluded: 0}, output
+    refute output =~ "laws declared"
+    assert output =~ "proof for law cannot_read_undeclared(key) failed"
+    assert output =~ "the application environment is not modeled"
+  end
+
   test "termination suffixes, depth bounds and Lean warnings of verified laws" do
     defmodule Suffixes do
       use ExUnit.Case, register: false
@@ -807,6 +883,44 @@ defmodule Lynx.CaseTest do
           end
         end
       end
+    end
+
+    test "rejects invalid app_env" do
+      assert_raise ArgumentError, "app_env must be defined inside a laws group", fn ->
+        defmodule UngroupedAppEnv do
+          use ExUnit.Case, register: false
+          use Lynx.Case
+
+          app_env(:elixir, time_zone_database: Calendar.UTCOnlyTimeZoneDatabase)
+        end
+      end
+
+      assert_raise ArgumentError, "app_env for :elixir is given more than once", fn ->
+        defmodule RepeatedAppEnv do
+          use ExUnit.Case, register: false
+          use Lynx.Case
+
+          laws "group" do
+            app_env(:elixir, time_zone_database: Calendar.UTCOnlyTimeZoneDatabase)
+            app_env(:elixir, ansi_enabled: false)
+            law grouped, ensures: true
+          end
+        end
+      end
+
+      assert_raise ArgumentError,
+                   "app_env expects an application and a keyword list, got: :elixir and :none",
+                   fn ->
+                     defmodule InvalidAppEnv do
+                       use ExUnit.Case, register: false
+                       use Lynx.Case
+
+                       laws "group" do
+                         app_env(:elixir, :none)
+                         law grouped, ensures: true
+                       end
+                     end
+                   end
     end
 
     test "rejects invalid cutoff_impls" do

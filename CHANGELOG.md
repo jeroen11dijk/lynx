@@ -13,6 +13,7 @@
   writes the source of every translated module to a directory
 * Add `Lynx.Recorder` to translate modules compiled in memory, such as those defined in scripts
 * Add `cutoff Module` and `cutoff_impls Protocol, except: [...]`
+* Add `app_env App, key: value`, which declares the application environment a laws group reads, so that `Application.fetch_env!/2`, `Calendar.get_time_zone_database/0` and the `DateTime` functions that read the time zone database translate, as pure code
 * Add `chunk_clauses: n` to termination suffixes, which splits matches of many clauses into chains of at most `n`, so that `partial_fixpoint` proves them within its heartbeats
 * Add `lynx_check` tactic, which proves a concurrent or server law from its statement, at a call depth of 8 unless given as `lynx_check (depth := n)`. It checks every run in compiled code when the law trusts it (`trust: :native`) and otherwise in Lean's kernel (`trust: :kernel`, the default), finds the run a `reaches:` law needs in compiled code for the kernel to follow, and searches the closure of a law over any number of turns in compiled code. Both searches give up after 100000 visits to configurations unless given as `lynx_check (budget := n)`
 * `lynx_counterexample` runs in the goal's context and lists why the runs it explored did not return, such as the depth running out, cut off functions, or features that are not modeled, and names the processes left waiting because their loop ran out of turns

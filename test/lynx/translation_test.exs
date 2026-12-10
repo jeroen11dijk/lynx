@@ -1752,6 +1752,78 @@ defmodule Lynx.TranslationTest do
              ]
     end
 
+    # The application environment is a pure lookup of the declared one, and
+    # what else application_controller does is cut off.
+    test "reads the declared application environment" do
+      core =
+        cerl("""
+        -module(example).
+        -export([entry/1, put/1]).
+        entry(Key) -> {application:get_env(example, Key), application:get_env(other, Key, none)}.
+        put(Value) -> application:set_env(example, key, Value).
+        """)
+
+      translation =
+        Translation.new(app_env: [example: [key: {1, "two"}, empty: []]])
+        |> Translation.add({"example.erl", core})
+        |> Translation.translate(:example, [{:entry, 1}, {:put, 1}])
+
+      assert translation.modules.example.translations[{:entry, 1}].purity == :pure
+      assert Map.keys(translation.cut) == [{:application_controller, :set_env, 3}]
+
+      files = Translation.assemble(translation)
+
+      assert %{
+               "imports" => ["Erlang.application_controller._cutoffs"],
+               "contents" => [
+                 %{"name" => "get_env", "params" => [_, _], "body" => %{"kind" => "match"}},
+                 %{"name" => "get_env", "params" => [_, _, _], "body" => %{"kind" => "match"}}
+               ]
+             } = Enum.find(files, &(&1["module"] == "Erlang.application_controller"))
+
+      assert %{
+               "contents" => [
+                 %{"name" => "set_env", "body" => %{"kind" => "cutoff"}},
+                 %{"name" => "undeclared_env", "body" => %{"kind" => "cutoff"}}
+               ]
+             } = Enum.find(files, &(&1["module"] == "Erlang.application_controller._cutoffs"))
+    end
+
+    test "names the application environment when it is not declared" do
+      core =
+        cerl("""
+        -module(example).
+        -export([entry/1]).
+        entry(Key) -> application:get_env(example, Key).
+        """)
+
+      assert_raise CompileError, ~r/the application environment is not modeled/, fn ->
+        Translation.new()
+        |> Translation.add({"example.erl", core})
+        |> Translation.translate(:example, [{:entry, 1}])
+      end
+    end
+
+    test "rejects invalid application environments" do
+      assert_raise ArgumentError,
+                   "app_env values must be literals, got: #PID<0.0.0> for :key of :example",
+                   fn -> Translation.new(app_env: [example: [key: :c.pid(0, 0, 0)]]) end
+
+      assert_raise ArgumentError, "app_env sets :key of :example more than once", fn ->
+        Translation.new(app_env: [example: [key: 1, key: 2]])
+      end
+
+      assert_raise ArgumentError,
+                   "app_env gives the environment of :example more than once",
+                   fn ->
+                     Translation.new(app_env: [example: [], example: [key: 1]])
+                   end
+
+      assert_raise ArgumentError,
+                   "app_env expects a keyword list as the environment of :example, got: :key",
+                   fn -> Translation.new(app_env: [example: :key]) end
+    end
+
     test "rejects cutoffs that are neither modules nor functions" do
       assert_raise ArgumentError,
                    "cutoffs must be modules or {module, function, arity}, got: {:erlang, :abs}",

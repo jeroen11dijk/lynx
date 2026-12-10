@@ -34,6 +34,15 @@ defmodule Lynx.Support.Fixtures do
         do: cutoff
   end
 
+  # Translation fixtures declare the application environment they read in an
+  # `-app_env` attribute, as `Lynx.Case.app_env/2`.
+  def app_env(core) do
+    for {key, value} <- :cerl.module_attrs(core),
+        :cerl.atom_val(key) == :app_env,
+        env <- :cerl.concrete(value),
+        do: env
+  end
+
   # Translation fixtures translated with marked built-ins, and proven
   # equivariant, declare `-marked(true)`.
   def marked?(core) do
@@ -54,6 +63,7 @@ defmodule Lynx.Support.Fixtures do
       Lynx.Translation.new(
         termination_suffixes: termination_suffixes(source, module, core),
         cutoffs: cutoffs(core),
+        app_env: app_env(core),
         marked: marked?(core)
       )
       |> Lynx.Translation.add({source, core})

@@ -1157,6 +1157,47 @@ defmodule Lynx.Case do
     end
   end
 
+  @doc """
+  Declares the environment of an application in this laws group.
+
+      app_env :elixir, time_zone_database: MyApp.TimeZoneDatabase
+
+  Erlang/OTP keeps the application environment in an ETS table, which is not
+  modeled, so code reading it, such as `Application.fetch_env!/2` and
+  `Calendar.get_time_zone_database/0`, translates only in laws groups that
+  declare the environments it reads. Within them, reading the environment is
+  pure, and a declared application's environment holds exactly the given keys,
+  whose values must be literals. Reading the environment of other applications
+  raises `Lynx.Exception.exhausted`, like a `cutoff`, as do the other functions
+  of `:application_controller`, such as those `Application.put_env/3` reaches.
+  """
+  defmacro app_env(app, env) do
+    quote do
+      Lynx.Case.__app_env__(__MODULE__, unquote(app), unquote(env))
+    end
+  end
+
+  @doc false
+  def __app_env__(module, app, env) do
+    apps = Module.get_attribute(module, :lynx_app_env)
+
+    cond do
+      apps == nil ->
+        raise ArgumentError, "app_env must be defined inside a laws group"
+
+      not is_atom(app) or not Keyword.keyword?(env) ->
+        raise ArgumentError,
+              "app_env expects an application and a keyword list, got: " <>
+                "#{inspect(app)} and #{inspect(env)}"
+
+      Keyword.has_key?(apps, app) ->
+        raise ArgumentError, "app_env for #{inspect(app)} is given more than once"
+
+      true ->
+        Module.put_attribute(module, :lynx_app_env, apps ++ [{app, env}])
+    end
+  end
+
   defp mfa!(target, macro, caller) do
     case target do
       {:&, _, [{:/, _, [{{:., _, [module, name]}, _, []}, arity]}]}
@@ -1272,6 +1313,7 @@ defmodule Lynx.Case do
     Module.put_attribute(module, :lynx_termination_suffixes, %{})
     Module.put_attribute(module, :lynx_cutoffs, MapSet.new())
     Module.put_attribute(module, :lynx_dynamic, MapSet.new())
+    Module.put_attribute(module, :lynx_app_env, [])
     Module.put_attribute(module, :lynx_prelude, false)
     Module.put_attribute(module, :lynx_postlude, false)
 
@@ -1289,6 +1331,7 @@ defmodule Lynx.Case do
         termination_suffixes: Module.get_attribute(module, :lynx_termination_suffixes),
         cutoffs: Module.get_attribute(module, :lynx_cutoffs),
         dynamic: Module.get_attribute(module, :lynx_dynamic),
+        app_env: Module.get_attribute(module, :lynx_app_env),
         prelude: Module.get_attribute(module, :lynx_prelude),
         postlude: Module.get_attribute(module, :lynx_postlude)
       ]
@@ -1299,6 +1342,7 @@ defmodule Lynx.Case do
       Module.delete_attribute(module, :lynx_termination_suffixes)
       Module.delete_attribute(module, :lynx_cutoffs)
       Module.delete_attribute(module, :lynx_dynamic)
+      Module.delete_attribute(module, :lynx_app_env)
       Module.delete_attribute(module, :lynx_prelude)
       Module.delete_attribute(module, :lynx_postlude)
     end

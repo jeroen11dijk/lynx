@@ -263,6 +263,11 @@ defmodule Lynx do
       `Lynx.Case.dynamic/1`. Dynamic references are also used to answer
       `:erlang.module_loaded/1` and `:erlang.function_exported?/3`.
 
+    * The application environment is fixed by the laws: code reading it, such
+      as `Application.fetch_env!/2`, translates only when the environments it
+      reads are declared with `Lynx.Case.app_env/2`, which then hold exactly
+      the declared keys. Changing the environment is not modeled.
+
     * Laws cannot quantify over arbitrary functions, only over the functions
       the program defines. See "Anonymous functions" below.
 
@@ -720,6 +725,9 @@ defmodule Lynx do
 
     * `:dynamic` - a list of `{module, function, arity}` that calls by name may
       reach, as with `Lynx.Case.dynamic/1`.
+
+    * `:app_env` - a keyword list of applications to the keyword list of their
+      environment, which the program reads, as with `Lynx.Case.app_env/2`.
 
     * `:prelude` - a directory, or a list of directories, of Lean modules
       verified before the translated definitions, as with `Lynx.Case.prelude/1`.

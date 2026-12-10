@@ -142,12 +142,123 @@ defmodule Lynx.Translation do
         other -> raise ArgumentError, "marked must be a boolean, got: #{inspect(other)}"
       end
 
-    %__MODULE__{
+    translation = %__MODULE__{
       termination_suffixes: Keyword.get(opts, :termination_suffixes, %{}),
       cutoffs: cutoffs,
       marked: marked,
       dynamic: Enum.to_list(Keyword.get(opts, :dynamic, []))
     }
+
+    case Keyword.get(opts, :app_env, []) do
+      [] -> translation
+      env -> put_app_env(translation, env)
+    end
+  end
+
+  # OTP keeps the application environment in an ETS table, which
+  # `application_controller:get_env/2,3` read. Programs given an environment
+  # read it from a module of that name defined here instead, whose
+  # `get_env/2,3` are pure. A declared application's environment holds exactly
+  # its declared keys. Reading that of an application that is not declared
+  # does not return, as a cutoff does, nor do the module's other functions.
+  defp put_app_env(translation, env) do
+    if not Keyword.keyword?(env) do
+      raise ArgumentError,
+            "app_env must be a keyword list of applications to their environments, got: #{inspect(env)}"
+    end
+
+    for {app, keys} <- env do
+      if not Keyword.keyword?(keys) do
+        raise ArgumentError,
+              "app_env expects a keyword list as the environment of #{inspect(app)}, got: #{inspect(keys)}"
+      end
+
+      for {key, value} <- keys, not literal?(value) do
+        raise ArgumentError,
+              "app_env values must be literals, got: #{inspect(value)} for #{inspect(key)} of #{inspect(app)}"
+      end
+
+      for key <- duplicates(Keyword.keys(keys)) do
+        raise ArgumentError, "app_env sets #{inspect(key)} of #{inspect(app)} more than once"
+      end
+    end
+
+    for app <- duplicates(Keyword.keys(env)) do
+      raise ArgumentError, "app_env gives the environment of #{inspect(app)} more than once"
+    end
+
+    module = :application_controller
+
+    others =
+      for {function, arity} <- module.module_info(:exports),
+          function not in [:module_info, :get_env],
+          do: {function, arity}
+
+    cutoffs =
+      for {function, arity} <- [{:undeclared_env, 1} | others], do: {module, function, arity}
+
+    translation = %{translation | cutoffs: MapSet.union(translation.cutoffs, MapSet.new(cutoffs))}
+    put_in(translation.modules[module], module_data("app_env", app_env_core(module, env, others)))
+  end
+
+  defp duplicates(list), do: Enum.uniq(list -- Enum.uniq(list))
+
+  defp literal?(value) when is_atom(value) or is_number(value) or is_bitstring(value), do: true
+  defp literal?([]), do: true
+  defp literal?([head | tail]), do: literal?(head) and literal?(tail)
+  defp literal?(value) when is_tuple(value), do: literal?(Tuple.to_list(value))
+
+  defp literal?(value) when is_map(value),
+    do: Enum.all?(value, fn {key, value} -> literal?(key) and literal?(value) end)
+
+  defp literal?(_value), do: false
+
+  # The module as Erlang forms, compiled to Core. Its cut off functions keep
+  # a placeholder body, which is not translated.
+  defp app_env_core(module, env, others) do
+    var = &{:var, 1, &1}
+    term = &:erl_parse.abstract(&1, 1)
+    pair = &{:tuple, 1, [&1, &2]}
+    clause = &{:clause, 1, &1, [], [&2]}
+
+    lookup = fn found, missing ->
+      declared =
+        for {app, keys} <- env,
+            clause <-
+              for(
+                {key, value} <- keys,
+                do: clause.([pair.(term.(app), term.(key))], found.(value))
+              ) ++
+                [clause.([pair.(term.(app), var.(:_))], missing)],
+            do: clause
+
+      undeclared = clause.([var.(:_)], {:call, 1, {:atom, 1, :undeclared_env}, [var.(:App)]})
+      {:case, 1, pair.(var.(:App), var.(:Key)), declared ++ [undeclared]}
+    end
+
+    placeholders =
+      for {function, arity} <- [{:undeclared_env, 1} | others] do
+        params = for index <- 1..arity//1, do: var.(:"_#{index}")
+        {:function, 1, function, arity, [clause.(params, {:atom, 1, :undefined})]}
+      end
+
+    forms =
+      [
+        {:attribute, 1, :module, module},
+        {:attribute, 1, :export, [get_env: 2, get_env: 3] ++ others},
+        {:function, 1, :get_env, 2,
+         [
+           clause.(
+             [var.(:App), var.(:Key)],
+             lookup.(&pair.({:atom, 1, :ok}, term.(&1)), {:atom, 1, :undefined})
+           )
+         ]},
+        {:function, 1, :get_env, 3,
+         [clause.([var.(:App), var.(:Key), var.(:Default)], lookup.(term, var.(:Default)))]}
+      ] ++ placeholders
+
+    {:ok, ^module, core} = :compile.noenv_forms(forms, [:to_core, :binary, :return_errors])
+    core
   end
 
   @doc "Adds a BEAM binary or {file, Core Erlang module} as source to avoid disk lookup."
@@ -819,6 +930,21 @@ defmodule Lynx.Translation do
          span_anno
        ) do
     location = fn -> source_location(span_anno, translation.modules[caller].file) end
+
+    # Without a declared environment, reading it would reach ETS.
+    if {module, function} == {:application_controller, :get_env} and
+         not cut?(translation, module, function, arity) and
+         not Map.has_key?(translation.modules, module) do
+      raise CompileError,
+            location.() ++
+              [
+                description:
+                  "the application environment is not modeled. Declare the environments " <>
+                    "the laws read with `app_env` in the laws group, such as " <>
+                    "`app_env :elixir, time_zone_database: MyApp.TimeZoneDatabase` " <>
+                    "(they can also be supplied to Lynx.verify/3 as `app_env: [elixir: [...]]`)"
+              ]
+    end
 
     # Preloaded modules have no BEAM to translate, so their functions must be built into Lean,
     # unless they are cut off.
