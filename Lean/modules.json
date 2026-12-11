@@ -209,6 +209,11 @@
   "at/2": {"pure": true}},
  "Elixir.Lynx.Client":
  {"choose/1": {"pure": false}, "__choices__/1": {"pure": false}},
+ "Elixir.Logger":
+ {"bare_log/3": {"pure": true},
+  "bare_log/2": {"pure": true},
+  "__should_log__/2": {"pure": true},
+  "__do_log__/4": {"pure": true}},
  "Elixir.GenServer":
  {"stop/3": {"pure": false},
   "stop/2": {"pure": false},

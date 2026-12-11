@@ -1,6 +1,7 @@
 module
 
 public import Lynx.Modules.Elixir.GenServer
+public import Lynx.Modules.Elixir.Logger
 public import Lynx.Modules.Elixir.Lynx.Client
 public import Lynx.Modules.Erlang.binary
 public import Lynx.Modules.Erlang.elixir_erl_pass

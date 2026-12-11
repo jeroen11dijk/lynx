@@ -50,6 +50,7 @@ public def main : IO Unit := do
     { module := `Lynx.Modules.Erlang.elixir_erl_pass },
     { module := `Lynx.Modules.Erlang.gen_server },
     { module := `Lynx.Modules.Elixir.GenServer },
+    { module := `Lynx.Modules.Elixir.Logger },
     { module := `Lynx.Modules.Elixir.Lynx.Client }]
     {} (loadExts := true)
   IO.println (manifest env).pretty
