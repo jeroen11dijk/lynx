@@ -2244,7 +2244,12 @@ defmodule Lynx.CoreToLeanjTest do
   # Translates protocol functions, treating calls to other modules as pure.
   defp translate_protocol(protocol, roots) do
     definitions = protocol_definitions(:code.which(protocol))
-    callback = fn calls, _, _, _, _, funs -> {{:pure, false}, funs, calls} end
+
+    # As in translation, the protocol's own functions are local, not built in.
+    callback = fn
+      _, ^protocol, _, _, _, _ -> :local
+      calls, _, _, _, _, funs -> {{:pure, false}, funs, calls}
+    end
 
     assert {:ok, functions, _, _, _} =
              core_translate(protocol, definitions, roots, callback)

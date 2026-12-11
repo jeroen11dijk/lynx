@@ -1400,6 +1400,32 @@ defmodule Lynx.TranslationTest do
     assert %{"kind" => "remote_call", "module" => "Erlang.lists", "name" => "reverse"} = call
   end
 
+  test "local calls to functions built into Lean call the built-in" do
+    lists =
+      cerl("""
+      -module(lists).
+      -export([unzip/1, reverse/1]).
+      unzip(Pairs) -> {reverse([X || {X, _} <- Pairs]), reverse([Y || {_, Y} <- Pairs])}.
+      reverse([] = L) -> L;
+      reverse([A | L]) -> lists:reverse(L, [A]).
+      """)
+
+    translation =
+      Translation.new()
+      |> Translation.add({"lists.erl", lists})
+      |> Translation.translate(:lists, [{:unzip, 1}])
+
+    assert translation.builtin_modules == %{lists: true}
+    refute Map.has_key?(translation.modules.lists.translations, {:reverse, 1})
+    assert %{local_calls: local_calls} = translation.modules.lists.translations[{:unzip, 1}]
+    refute {:reverse, 1} in local_calls
+
+    assert [%{"module" => "Erlang.lists", "contents" => contents}] =
+             Translation.assemble(translation)
+
+    refute Enum.any?(contents, &match?(%{"name" => "reverse"}, &1))
+  end
+
   test "orders map keys with erts_internal:cmp_term/2" do
     caller =
       cerl("""

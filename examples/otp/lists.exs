@@ -238,33 +238,12 @@ defmodule ListsProofsTest do
       ensures: :lists.unzip(:lists.zip(xs, ys)) === {xs, ys},
       proof: ~LEAN"""
       let pair (p : Lynx.Term × Lynx.Term) : Lynx.Term := .tuple #[p.1, p.2]
-      have reverse2 (l tail : List Lynx.Term) :
-          Erlang.lists.«reverse/2» (Lynx.Term.list l) (Lynx.Term.list tail) =
-            .ok (Lynx.Term.list (l.reverse ++ tail)) := by
-        induction l generalizing tail with
-        | nil => simp [Erlang.lists.«reverse/2»]
-        | cons x xs ih =>
-          simp only [Erlang.lists.«reverse/2»]
-          rw [show Lynx.Term.cons x (Lynx.Term.list tail) = Lynx.Term.list (x :: tail) from rfl, ih]
-          simp
-      have reverse1 (l : List Lynx.Term) :
-          Erlang.lists.«reverse/1» (Lynx.Term.list l) = .ok (Lynx.Term.list l.reverse) := by
-        match l with
-        | [] => simp [Erlang.lists.«reverse/1»]
-        | [a] => simp [Erlang.lists.«reverse/1»]
-        | [a, b] => simp [Erlang.lists.«reverse/1»]
-        | a :: b :: c :: rest =>
-          unfold Erlang.lists.«reverse/1»
-          have reversed := reverse2 (c :: rest) [b, a]
-          simp only at reversed ⊢
-          rw [reversed]
-          simp
       have unzipModel (ps : List (Lynx.Term × Lynx.Term)) (xs ys : List Lynx.Term) :
           Erlang.lists.«unzip/3» (Lynx.Term.list (ps.map pair)) (Lynx.Term.list xs) (Lynx.Term.list ys) =
             .ok (.tuple #[Lynx.Term.list (xs.reverse ++ ps.map Prod.fst),
               Lynx.Term.list (ys.reverse ++ ps.map Prod.snd)]) := by
         induction ps generalizing xs ys with
-        | nil => simp [Erlang.lists.«unzip/3», reverse1]
+        | nil => simp [Erlang.lists.«unzip/3»]
         | cons p ps ih =>
           have returned := ih (p.1 :: xs) (p.2 :: ys)
           simpa [Erlang.lists.«unzip/3», pair] using returned
@@ -311,33 +290,12 @@ defmodule ListsProofsTest do
       ensures: zip_unzip_contract(pairs),
       proof: ~LEAN"""
       let pair (p : Lynx.Term × Lynx.Term) : Lynx.Term := .tuple #[p.1, p.2]
-      have reverse2 (l tail : List Lynx.Term) :
-          Erlang.lists.«reverse/2» (Lynx.Term.list l) (Lynx.Term.list tail) =
-            .ok (Lynx.Term.list (l.reverse ++ tail)) := by
-        induction l generalizing tail with
-        | nil => simp [Erlang.lists.«reverse/2»]
-        | cons x xs ih =>
-          simp only [Erlang.lists.«reverse/2»]
-          rw [show Lynx.Term.cons x (Lynx.Term.list tail) = Lynx.Term.list (x :: tail) from rfl, ih]
-          simp
-      have reverse1 (l : List Lynx.Term) :
-          Erlang.lists.«reverse/1» (Lynx.Term.list l) = .ok (Lynx.Term.list l.reverse) := by
-        match l with
-        | [] => simp [Erlang.lists.«reverse/1»]
-        | [a] => simp [Erlang.lists.«reverse/1»]
-        | [a, b] => simp [Erlang.lists.«reverse/1»]
-        | a :: b :: c :: rest =>
-          unfold Erlang.lists.«reverse/1»
-          have reversed := reverse2 (c :: rest) [b, a]
-          simp only at reversed ⊢
-          rw [reversed]
-          simp
       have unzipModel (ps : List (Lynx.Term × Lynx.Term)) (xs ys : List Lynx.Term) :
           Erlang.lists.«unzip/3» (Lynx.Term.list (ps.map pair)) (Lynx.Term.list xs) (Lynx.Term.list ys) =
             .ok (.tuple #[Lynx.Term.list (xs.reverse ++ ps.map Prod.fst),
               Lynx.Term.list (ys.reverse ++ ps.map Prod.snd)]) := by
         induction ps generalizing xs ys with
-        | nil => simp [Erlang.lists.«unzip/3», reverse1]
+        | nil => simp [Erlang.lists.«unzip/3»]
         | cons p ps ih =>
           have returned := ih (p.1 :: xs) (p.2 :: ys)
           simpa [Erlang.lists.«unzip/3», pair] using returned

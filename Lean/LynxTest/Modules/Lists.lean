@@ -27,6 +27,32 @@ theorem reverse_onto_any_tail (elements : List Term) (last : Term) :
     «reverse/2» (Term.list elements) last = .ok (elements.foldl (fun acc head => .cons head acc) last) :=
   «reverse/2_list» elements last
 
+-- Expected values from `lists:reverse/1` on OTP 29.
+theorem reverse_one :
+    «reverse/1» .nil = .ok .nil ∧
+    «reverse/1» (Term.list [.atom "a"]) = .ok (Term.list [.atom "a"]) ∧
+    «reverse/1» (Term.list [.atom "a", .atom "b"]) = .ok (Term.list [.atom "b", .atom "a"]) ∧
+    «reverse/1» (Term.list [.integer 1, .integer 2, .integer 3, .integer 4]) =
+      .ok (Term.list [.integer 4, .integer 3, .integer 2, .integer 1]) ∧
+    «reverse/1» (.cons (.atom "a") (.atom "b")) = .error (.error (.atom "function_clause")) ∧
+    «reverse/1» (.cons (.atom "a") (.cons (.atom "b") (.atom "c"))) = .error (.error (.atom "badarg")) ∧
+    «reverse/1» (.cons (.atom "a") (.cons (.atom "b") (.cons (.atom "c") (.atom "d")))) =
+      .error (.error (.atom "badarg")) ∧
+    «reverse/1» (.atom "foo") = .error (.error (.atom "function_clause")) ∧
+    «reverse/1» (.integer 3) = .error (.error (.atom "function_clause")) ∧
+    «reverse/1» (.tuple #[.atom "a"]) = .error (.error (.atom "function_clause")) := by
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem reverse_one_lists (elements tail : List Term) :
+    «reverse/1» (Term.list elements) = .ok (Term.list elements.reverse) ∧
+    «reverse/1» (Term.list (elements ++ tail)) = .ok (Term.list (tail.reverse ++ elements.reverse)) := by
+  simp
+
+/-- `reverse/1` agrees with `reverse/2` onto the empty list on proper lists. -/
+theorem reverse_one_two (elements : List Term) :
+    «reverse/1» (Term.list elements) = «reverse/2» (Term.list elements) .nil := by
+  simp
+
 theorem keymember_finds_tuples :
     «keymember/3» (.atom "b") (.integer 1)
         (.cons (.atom "skipped") (.cons (.tuple #[.atom "b", .integer 2]) .nil)) = .ok Term.true ∧

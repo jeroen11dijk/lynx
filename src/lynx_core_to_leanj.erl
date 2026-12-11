@@ -1310,16 +1310,39 @@ computation_apply(#c_apply{anno = Anno, op = #c_var{name = Name}, args = Args} =
             {FunctionName, _} = Name,
             {remote_call_node(module_name(State2#state.module), atom_to_binary(FunctionName, utf8),
                               TranslatedArgs, {pure, false}, Anno), State2};
+        false when is_map_key(Name, State0#state.defs) ->
+            %% Erlang: f(X), where this module's f/1 is built into Lean
+            %% Lean: as ?MODULE:f(X), so that modules translated in part,
+            %% such as lists, call the built-in rather than define it again.
+            {FunctionName, Arity} = Name,
+            case builtin(State0#state.module, FunctionName, Arity, Anno, State0) of
+                true ->
+                    remote_call(State0#state.module, FunctionName, Args, Anno, State0);
+                false ->
+                    local_apply(Name, Args, Anno, State0)
+            end;
         false ->
-            {TranslatedArgs, State1} = lists:mapfoldl(fun value/2, State0, Args),
-            State2 = translate_def(Name, State1),
-            Calls = case State2#state.name of
-                Name -> State2#state.local_calls;
-                _ -> (State2#state.local_calls)#{Name => true}
-            end,
-            SizeCall = {Name, [size_fact(Arg, State2#state.size_facts) || Arg <- Args]},
-            {local_call_node(function_name(Name), TranslatedArgs, Anno),
-             State2#state{local_calls = Calls, size_calls = [SizeCall | State2#state.size_calls]}}
+            local_apply(Name, Args, Anno, State0)
+    end.
+
+local_apply(Name, Args, Anno, State0) ->
+    {TranslatedArgs, State1} = lists:mapfoldl(fun value/2, State0, Args),
+    State2 = translate_def(Name, State1),
+    Calls = case State2#state.name of
+        Name -> State2#state.local_calls;
+        _ -> (State2#state.local_calls)#{Name => true}
+    end,
+    SizeCall = {Name, [size_fact(Arg, State2#state.size_facts) || Arg <- Args]},
+    {local_call_node(function_name(Name), TranslatedArgs, Anno),
+     State2#state{local_calls = Calls, size_calls = [SizeCall | State2#state.size_calls]}}.
+
+%% Whether the remote callback resolves a call to this module's function to a
+%% built-in, rather than to the module's own definition (local) or none.
+builtin(Module, Name, Arity, Anno, State) ->
+    {Context, Callback} = State#state.remote,
+    case Callback(Context, Module, Name, Arity, Anno, State#state.funs) of
+        {{_, _}, _, _} -> true;
+        _ -> false
     end.
 
 %% Erlang: f([]) -> ok.

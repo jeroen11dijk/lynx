@@ -32,6 +32,25 @@ theorem «reverse/2_list» (elements : List Term) (tail : Term) :
     «reverse/2» (Term.list elements) .nil = .ok (Term.list elements.reverse) := by
   simpa using «reverse/2_lists» elements []
 
+/-- Reverse a list as OTP's clauses do: lists of up to two elements directly,
+longer ones with `reverse/2`. Terms that are not lists, and improper lists whose
+tail follows their first or second element, raise `function_clause`; longer
+improper lists raise `badarg` from `reverse/2`. -/
+def «reverse/1» : Term → Except Exception Term
+  | .nil => .ok .nil
+  | .cons first .nil => .ok (.cons first .nil)
+  | .cons first (.cons second .nil) => .ok (.cons second (.cons first .nil))
+  | .cons first (.cons second rest) => «reverse/2» rest (.cons second (.cons first .nil))
+  | _ => .error (.error (.atom "function_clause"))
+
+/-- Reversing a proper list reverses its elements. -/
+@[simp] theorem «reverse/1_list» (elements : List Term) :
+    «reverse/1» (Term.list elements) = .ok (Term.list elements.reverse) := by
+  match elements with
+  | [] | [_] | [_, _] => rfl
+  | first :: second :: third :: rest =>
+    simpa [«reverse/1»] using «reverse/2_lists» (third :: rest) [second, first]
+
 /-- Test membership by exact equality, returning at the first match. Reaching an
 improper tail or a non-list raises `badarg`. -/
 def «member/2» : Term → Term → Except Exception Term

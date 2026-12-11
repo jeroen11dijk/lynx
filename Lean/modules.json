@@ -47,6 +47,7 @@
  {"usort/1": {"pure": true, "marked": true},
   "sort/1": {"pure": true, "marked": true},
   "reverse/2": {"pure": true},
+  "reverse/1": {"pure": true},
   "member/2": {"pure": true},
   "keymember/3": {"pure": true},
   "keyfind/3": {"pure": true}},

@@ -2397,30 +2397,7 @@ defmodule JsonProofsTest do
           simp only [matchInteger_bytes [117, 108, 108] post _ 24 (by decide), extract_some]
           simp [matchTail, Nat.mod_one]
 
-        have reverse2 : ∀ (l tail : List Term),
-            Erlang.lists.«reverse/2» (Term.list l) (Term.list tail) =
-              .ok (Term.list (l.reverse ++ tail)) := by
-          intro l tail
-          induction l generalizing tail with
-          | nil => simp [Erlang.lists.«reverse/2»]
-          | cons x xs ih =>
-            simp only [Erlang.lists.«reverse/2»]
-            rw [show Term.cons x (Term.list tail) = Term.list (x :: tail) from rfl, ih]
-            simp
-
-        have reverse1 : ∀ (l : List Term),
-            Erlang.lists.«reverse/1» (Term.list l) = .ok (Term.list l.reverse) := by
-          intro l
-          match l with
-          | [] => simp [Erlang.lists.«reverse/1»]
-          | [a] => simp [Erlang.lists.«reverse/1»]
-          | [a, b] => simp [Erlang.lists.«reverse/1»]
-          | a :: b :: c :: rest =>
-            unfold Erlang.lists.«reverse/1»
-            have reversed := reverse2 (c :: rest) [b, a]
-            simp only at reversed ⊢
-            rw [reversed]
-            simp
+        have reverse1 := Erlang.lists.«reverse/1_list»
 
         have terms_list : ∀ l : List Json, Json.terms l = Term.list (l.map Json.term) := by
           intro l
@@ -2450,7 +2427,7 @@ defmodule JsonProofsTest do
             · exact Nat.le_max_left _ _
             · exact Nat.le_trans (ih mem) (Nat.le_max_right _ _)
 
-        clear reverse2 decode_element number_zero_stop number_stop decode_integer unexpected_whole
+        clear decode_element number_zero_stop number_stop decode_integer unexpected_whole
           number_zero_end number_end number_digits number_digit number_minus_digit value_zero
           value_minus value_digit binary_part_middle try_float float_decode_end float_decode_rest
           number_minus_zero number_point number_zero_point digit_guard frac_digit frac_cont_digit
